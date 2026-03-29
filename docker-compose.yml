@@ -1,0 +1,69 @@
+version: '3.9'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: taskflow_db
+    environment:
+      POSTGRES_DB:       taskflow_db
+      POSTGRES_USER:     postgres
+      POSTGRES_PASSWORD: postgres123
+    ports:
+      - '5432:5432'
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: taskflow_redis
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: taskflow_backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV:        production
+      PORT:            5000
+      DB_HOST:         postgres
+      DB_PORT:         5432
+      DB_NAME:         taskflow_db
+      DB_USER:         postgres
+      DB_PASSWORD:     postgres123
+      JWT_SECRET:      change_this_secret_in_production_min_32_chars!!
+      JWT_EXPIRES_IN:  7d
+      ALLOWED_ORIGINS: http://localhost:3000
+    ports:
+      - '5000:5000'
+    restart: unless-stopped
+    volumes:
+      - ./backend/logs:/app/logs
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: taskflow_frontend
+    depends_on:
+      - backend
+    environment:
+      REACT_APP_API_URL: http://localhost:5000/api/v1
+    ports:
+      - '3000:80'
+    restart: unless-stopped
+
+volumes:
+  pg_data:
+  redis_data:
